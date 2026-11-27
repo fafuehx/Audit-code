@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test-and-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build React + TypeScript UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run Go tests (Linux with race detector)
+        if: runner.os == 'Linux'
+        run: go test -race -count=1 -v ./...
+
+      - name: Run Go tests (Windows)
+        if: runner.os == 'Windows'
+        run: go test -count=1 -v ./...
+
+      - name: Build CLI binary (Linux)
+        if: runner.os == 'Linux'
+        run: go build -trimpath -ldflags "-s -w" -o bin/auditcode ./cmd/auditcode
+
+      - name: Build Desktop & CLI binaries (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+          go build -tags production -trimpath -ldflags "-s -w -H windowsgui" -o bin/AuditCode-Desktop.exe ./cmd/auditcode-desktop
+          go build -trimpath -ldflags "-s -w" -o bin/auditcode.exe ./cmd/auditcode
+          .\bin\auditcode.exe version

@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run tests
+        run: go test -count=1 ./...
+
+      - name: Build Windows Desktop & CLI binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          go build -tags production -trimpath -ldflags "-s -w -H windowsgui" -o release/AuditCode-Desktop-windows-amd64.exe ./cmd/auditcode-desktop
+          go build -trimpath -ldflags "-s -w" -o release/auditcode-windows-amd64.exe ./cmd/auditcode
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries
+          path: release/*.exe
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run race tests
+        run: go test -race -count=1 ./...
+
+      - name: Build Linux CLI binary
+        run: |
+          mkdir -p release
+          go build -trimpath -ldflags "-s -w" -o release/auditcode-linux-amd64 ./cmd/auditcode
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-binaries
+          path: release/auditcode-linux-amd64
+
+  publish-release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: sha256sum * > checksums-sha256.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*

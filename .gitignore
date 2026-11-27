@@ -1,0 +1,21 @@
+# Build outputs
+bin/
+*.exe
+
+# Exported scan reports
+report.json
+report.sarif
+report.csv
+*.sarif
+
+# Frontend dependencies & generated hashed bundles
+# (web/dist/index.html stays tracked as a lightweight go:embed placeholder)
+web/node_modules/
+web/dist/assets/
+web/dist/icon.png
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
