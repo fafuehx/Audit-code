@@ -61,3 +61,17 @@ jobs:
           go build -tags production -trimpath -ldflags "-s -w -H windowsgui" -o bin/AuditCode-Desktop.exe ./cmd/auditcode-desktop
           go build -trimpath -ldflags "-s -w" -o bin/auditcode.exe ./cmd/auditcode
           .\bin\auditcode.exe version
+
+
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for leaked secrets (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
